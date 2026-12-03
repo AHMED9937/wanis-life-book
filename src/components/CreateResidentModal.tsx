@@ -1,6 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import { Resident } from '../types';
-import { X, BookPlus, Sparkles, Pencil } from 'lucide-react';
+import { X, BookPlus, Sparkles, Pencil, Languages } from 'lucide-react';
+import {
+  BOOK_LANGUAGES,
+  DEFAULT_BOOK_LANGUAGE,
+  defaultBookTitle,
+  dirOf,
+  formatBookDateNumeric,
+  LANGUAGE_LABELS,
+  type BookLanguage,
+} from '../lib/i18n';
 
 interface CreateResidentModalProps {
   isOpen: boolean;
@@ -22,6 +31,7 @@ export const CreateResidentModal: React.FC<CreateResidentModalProps> = ({
   const [roomNumber, setRoomNumber] = useState('');
   const [coverTitle, setCoverTitle] = useState('');
   const [coverColor, setCoverColor] = useState<Resident['coverColor']>('emerald');
+  const [language, setLanguage] = useState<BookLanguage>(DEFAULT_BOOK_LANGUAGE);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -33,6 +43,7 @@ export const CreateResidentModal: React.FC<CreateResidentModalProps> = ({
       setRoomNumber(editingResident.roomNumber);
       setCoverTitle(editingResident.coverTitle);
       setCoverColor(editingResident.coverColor);
+      setLanguage(editingResident.language);
     } else {
       setName('');
       setNickname('');
@@ -40,6 +51,7 @@ export const CreateResidentModal: React.FC<CreateResidentModalProps> = ({
       setRoomNumber('');
       setCoverTitle('');
       setCoverColor('emerald');
+      setLanguage(DEFAULT_BOOK_LANGUAGE);
     }
   }, [isOpen, editingResident]);
 
@@ -50,21 +62,19 @@ export const CreateResidentModal: React.FC<CreateResidentModalProps> = ({
     if (!name.trim()) return;
 
     const finalNickname = nickname.trim() || name.split(' ')[0];
-    const finalCoverTitle = coverTitle.trim() || `كتاب حياة ${finalNickname}`;
+    const finalCoverTitle = coverTitle.trim() || defaultBookTitle(finalNickname, language);
 
     const resident: Resident = {
       id: editingResident?.id ?? `res-${Date.now()}`,
       name: name.trim(),
       nickname: finalNickname,
       age: Number(age) || 75,
-      roomNumber: roomNumber.trim() || 'عام',
-      admissionDate: editingResident?.admissionDate ?? new Date().toLocaleDateString('ar-EG', {
-        year: 'numeric',
-        month: '2-digit',
-        day: '2-digit',
-      }),
+      roomNumber: roomNumber.trim() || (language === 'en' ? 'General' : 'عام'),
+      admissionDate:
+        editingResident?.admissionDate ?? formatBookDateNumeric(new Date(), language),
       coverTitle: finalCoverTitle,
       coverColor,
+      language,
       stories: editingResident?.stories ?? [],
       _lifeBookId: editingResident?._lifeBookId,
     };
@@ -134,7 +144,8 @@ export const CreateResidentModal: React.FC<CreateResidentModalProps> = ({
             <label className="block text-sm font-bold text-[#593119] mb-1">عنوان الغلاف</label>
             <input
               type="text"
-              placeholder="مثال: كتاب حياة أبو محمد"
+              placeholder={language === 'en' ? 'e.g. The Life Book of Mary' : 'مثال: كتاب حياة أبو محمد'}
+              dir={dirOf(language)}
               value={coverTitle}
               onChange={(e) => setCoverTitle(e.target.value)}
               className="w-full bg-white px-3 py-2 border border-[#c9a84c]/60 rounded-md focus:outline-none focus:ring-2 focus:ring-[#c9a84c] text-sm font-amiri"
@@ -151,6 +162,47 @@ export const CreateResidentModal: React.FC<CreateResidentModalProps> = ({
               onChange={(e) => setAge(Number(e.target.value))}
               className="w-full bg-white px-3 py-2 border border-[#c9a84c]/60 rounded-md focus:outline-none focus:ring-2 focus:ring-[#c9a84c] text-sm"
             />
+          </div>
+
+          <div>
+            <label className="block text-sm font-bold text-[#593119] mb-2" id="book-language-label">
+              <span className="inline-flex items-center gap-1.5">
+                <Languages size={15} className="text-[#c9a84c]" />
+                <span>لغة الكتاب (التسجيل والقراءة الصوتية) <span className="text-red-600">*</span></span>
+              </span>
+            </label>
+            <div className="grid grid-cols-2 gap-3" role="group" aria-labelledby="book-language-label">
+              {BOOK_LANGUAGES.map((code) => {
+                const isSelected = language === code;
+                return (
+                  <button
+                    type="button"
+                    key={code}
+                    aria-pressed={isSelected}
+                    onClick={() => setLanguage(code)}
+                    className={`flex flex-col items-center gap-1 px-3 py-3 rounded-lg border-2 transition cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#c9a84c] ${
+                      isSelected
+                        ? 'border-[#c9a84c] bg-[#c9a84c]/15 text-[#2c1e16]'
+                        : 'border-[#c9a84c]/30 bg-white hover:border-[#c9a84c]/70 text-[#593119]'
+                    }`}
+                  >
+                    <span
+                      className="font-amiri font-bold text-lg leading-none"
+                      dir={dirOf(code)}
+                      lang={code}
+                    >
+                      {LANGUAGE_LABELS[code].native}
+                    </span>
+                    <span className="text-[11px] text-center leading-tight">
+                      {LANGUAGE_LABELS[code].hint.ar}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            <p className="text-[11px] text-[#593119]/80 mt-1.5">
+              يحدد هذا الخيار لغة تحويل الصوت إلى نص ولغة القراءة الصوتية داخل الكتاب.
+            </p>
           </div>
 
           <div>

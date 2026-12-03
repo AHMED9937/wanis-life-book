@@ -3,11 +3,23 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts";
 
 export const ttsRouter = Router();
 
-/** Saudi Arabic neural voice (Microsoft Edge TTS). */
-const ARABIC_VOICE = "ar-SA-ZariyahNeural";
+/**
+ * Neural voices (Microsoft Edge TTS), one per book language.
+ * The request may only name a key of this map — never a raw voice id.
+ */
+const VOICES = {
+  ar: "ar-SA-ZariyahNeural",
+  en: "en-US-AriaNeural",
+} as const;
+
+type VoiceLanguage = keyof typeof VOICES;
+
+const resolveLanguage = (value: unknown): VoiceLanguage =>
+  value === "en" ? "en" : "ar";
 
 ttsRouter.post("/", async (req: Request, res: Response) => {
   const text = typeof req.body?.text === "string" ? req.body.text.trim() : "";
+  const language = resolveLanguage(req.body?.lang);
 
   if (!text) {
     res.status(400).json({ error: "Text is required" });
@@ -21,7 +33,7 @@ ttsRouter.post("/", async (req: Request, res: Response) => {
 
   try {
     const tts = new MsEdgeTTS();
-    await tts.setMetadata(ARABIC_VOICE, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
+    await tts.setMetadata(VOICES[language], OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
     const { audioStream } = tts.toStream(text);
 
     res.setHeader("Content-Type", "audio/mpeg");

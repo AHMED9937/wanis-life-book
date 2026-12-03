@@ -1,6 +1,7 @@
 import React from 'react';
 import { Resident } from '../types';
 import { BookOpen, Printer, Sparkles, Pencil, Trash2 } from 'lucide-react';
+import { dirOf, stringsFor } from '../lib/i18n';
 
 interface BookCoverViewProps {
   resident: Resident;
@@ -17,6 +18,10 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
   onEditBook,
   onDeleteBook,
 }) => {
+  const language = resident.language;
+  const L = stringsFor(language);
+  const dir = dirOf(language);
+
   const getBgClass = (color: Resident['coverColor']) => {
     switch (color) {
       case 'emerald': return 'from-[#1b382b] via-[#12261d] to-[#08140f] border-[#2c523f]';
@@ -28,7 +33,7 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
   };
 
   return (
-    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-120px)] p-4">
+    <div className="flex flex-col items-center justify-center min-h-[calc(100vh-120px)] p-4" dir={dir} lang={language}>
       
       {/* Container holding the 3D Perspective shell */}
       <div className="w-full max-w-xl book-perspective relative">
@@ -54,11 +59,11 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
           <div className="relative z-10 pt-4">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 bg-black/40 text-[#c9a84c] rounded-full border border-[#c9a84c]/30 text-xs mb-4">
               <Sparkles size={12} />
-              <span>مبادرة التوثيق الشفهي لكبار السن</span>
+              <span>{L.coverBadge}</span>
             </div>
             
             <p className="text-xs uppercase tracking-widest text-[#e3c778] font-mono">
-              The Life Book Collection
+              {L.coverCollection}
             </p>
           </div>
 
@@ -76,11 +81,11 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
             </div>
 
             <p className="text-xl md:text-2xl font-bold font-cairo text-[#e3c778] mt-2">
-              حكايات وتجارب {resident.name}
+              {L.coverSubtitle(resident.name)}
             </p>
             
             <p className="text-sm text-gray-300 mt-3 font-amiri">
-              الجناح: {resident.roomNumber} | العمر: {resident.age} عاماً
+              {L.coverMeta(resident.roomNumber, resident.age)}
             </p>
           </div>
 
@@ -93,17 +98,17 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
               className="w-full sm:w-auto px-8 py-4 bg-gradient-to-r from-[#c9a84c] via-[#e3c778] to-[#c9a84c] hover:from-[#e3c778] hover:to-[#a08131] text-[#1c120a] font-black font-cairo text-lg rounded-xl shadow-xl hover:shadow-2xl transition transform hover:-translate-y-1 flex items-center justify-center gap-3 border-2 border-white/20 cursor-pointer"
             >
               <BookOpen size={24} />
-              <span>فتح كتاب الحياة (الفهرس)</span>
+              <span>{L.openBook}</span>
             </button>
 
             {/* Quick print trigger */}
             <button
               onClick={onPrintEntireBook}
               className="inline-flex items-center gap-1.5 text-xs text-gray-400 hover:text-[#f4ecd8] transition underline"
-              title="طباعة كافة الفصول والحكايات معاً"
+              title={L.printWholeBook}
             >
               <Printer size={14} className="text-[#c9a84c]" />
-              <span>طباعة الكتاب كاملاً للمقيم أو أسرته</span>
+              <span>{L.printWholeBook}</span>
             </button>
 
             {(onEditBook || onDeleteBook) && (
@@ -115,7 +120,7 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
                     className="inline-flex items-center gap-1 text-xs text-[#e3c778] hover:text-[#f4ecd8] transition"
                   >
                     <Pencil size={13} />
-                    <span>تعديل الكتاب</span>
+                    <span>{L.editBook}</span>
                   </button>
                 )}
                 {onDeleteBook && (
@@ -125,7 +130,7 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
                     className="inline-flex items-center gap-1 text-xs text-red-300 hover:text-red-200 transition"
                   >
                     <Trash2 size={13} />
-                    <span>حذف الكتاب</span>
+                    <span>{L.deleteBook}</span>
                   </button>
                 )}
               </div>
@@ -139,7 +144,7 @@ export const BookCoverView: React.FC<BookCoverViewProps> = ({
 
       {/* Helpful Hint */}
       <div className="mt-6 text-center text-xs text-[#f4ecd8]/60 bg-black/40 px-4 py-2 rounded-full border border-white/5">
-        📖 اتجاه التصفح عربي أصيل (من اليمين إلى اليسار)  انقر لفتح الغلاف الأيمن
+        {L.readingHint}
       </div>
 
     </div>

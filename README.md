@@ -32,10 +32,12 @@ Important memories are often scattered across conversations, paper notes, and fa
 
 - **Private care-home workspaces** with Clerk authentication.
 - **Resident library** with searchable resident records.
-- **One life book per resident**, including a configurable title and cover style.
+- **One life book per resident**, including a configurable title, cover style and language.
+- **Arabic or English books**: the language is chosen when the book is created and drives
+  speech-to-text, the read-aloud voice, text direction and date formats.
 - **Story recording flow** with transcript and literary-content fields.
 - **Story management**: create, edit, delete, and browse stories.
-- **Arabic reading experience** with RTL-friendly layouts and typography.
+- **Arabic reading experience** with RTL-friendly layouts and typography (English books read LTR).
 - **Text-to-speech playback** through the browser and the `/api/tts` endpoint.
 - **Print views** for individual stories and complete life books.
 - **Responsive caregiver UI** built with React and Tailwind CSS.
@@ -61,7 +63,7 @@ Important memories are often scattered across conversations, paper notes, and fa
 | Database | PostgreSQL |
 | ORM | Prisma |
 | Hosting | Vercel |
-| Voice | Browser speech synthesis and server-side TTS integration |
+| Voice | Browser speech synthesis and server-side TTS integration (Arabic and English voices) |
 
 ## Prerequisites
 

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Resident } from '../types';
-import { BookOpen, Mic, Sparkles, ChevronLeft, Loader2, Search, X, Pencil, Trash2 } from 'lucide-react';
+import { BookOpen, Mic, Sparkles, ChevronLeft, Loader2, Search, X, Pencil, Trash2, Languages } from 'lucide-react';
+import { dirOf, LANGUAGE_LABELS } from '../lib/i18n';
 import { WanisLogoMark } from './WanisLogo';
 import { residentSearchBlob, searchMatches } from '../lib/search';
 
@@ -207,11 +208,26 @@ export const Library: React.FC<LibraryProps> = ({
                   <div className="absolute top-0 bottom-0 right-0 w-8 bg-black/25 border-l border-white/5 pointer-events-none" />
 
                   <div className="relative z-10 text-center pt-2">
-                    <span className="inline-block text-xs bg-black/40 text-[#f4ecd8] px-2.5 py-0.5 rounded-full mb-3 border border-[#c9a84c]/30">
-                      غرفة {resident.roomNumber}
-                    </span>
+                    <div className="flex items-center justify-center gap-1.5 mb-3 flex-wrap">
+                      <span className="inline-block text-xs bg-black/40 text-[#f4ecd8] px-2.5 py-0.5 rounded-full border border-[#c9a84c]/30">
+                        غرفة {resident.roomNumber}
+                      </span>
+                      <span
+                        className="inline-flex items-center gap-1 text-xs bg-black/40 text-[#e3c778] px-2.5 py-0.5 rounded-full border border-[#c9a84c]/30"
+                        title={`لغة الكتاب: ${LANGUAGE_LABELS[resident.language].native}`}
+                      >
+                        <Languages size={11} />
+                        <span dir={dirOf(resident.language)} lang={resident.language}>
+                          {LANGUAGE_LABELS[resident.language].native}
+                        </span>
+                      </span>
+                    </div>
                     
-                    <h3 className="text-xl font-bold font-amiri text-[#f4ecd8] tracking-wide leading-tight group-hover/card:text-[#e3c778] transition">
+                    <h3
+                      className="text-xl font-bold font-amiri text-[#f4ecd8] tracking-wide leading-tight group-hover/card:text-[#e3c778] transition"
+                      dir={dirOf(resident.language)}
+                      lang={resident.language}
+                    >
                       {resident.coverTitle}
                     </h3>
                     
@@ -220,7 +236,9 @@ export const Library: React.FC<LibraryProps> = ({
                     <p className={`text-sm font-semibold font-cairo ${accentText}`}>
                       {resident.name}
                     </p>
-                    {resident.nickname && !resident.nickname.startsWith('النزيل ') && (
+                    {resident.nickname &&
+                      resident.nickname !== resident.name &&
+                      !resident.nickname.startsWith('النزيل ') && (
                       <p className="text-xs text-gray-300 mt-0.5 font-cairo">{resident.nickname}</p>
                     )}
                     <p className="text-xs text-gray-400 mt-1">

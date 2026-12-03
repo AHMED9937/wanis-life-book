@@ -1,3 +1,5 @@
+import { BookLanguage } from '../lib/i18n';
+
 export interface Story {
   id: string;
   title: string;
@@ -16,6 +18,8 @@ export interface Resident {
   admissionDate: string;
   coverTitle: string;
   coverColor: 'emerald' | 'burgundy' | 'sapphire' | 'amber';
+  /** Language the book is written, recorded and read aloud in. */
+  language: BookLanguage;
   stories: Story[];
   _lifeBookId?: string;
 }

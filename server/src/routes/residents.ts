@@ -5,6 +5,13 @@ import { residentMatchesQuery } from "../lib/search.js";
 
 export const residentsRouter = Router();
 
+/** Allowlist for the book language: anything else is rejected, never passed to Prisma. */
+const BOOK_LANGUAGES = ["ar", "en"] as const;
+type BookLanguageValue = (typeof BOOK_LANGUAGES)[number];
+
+const isBookLanguage = (value: unknown): value is BookLanguageValue =>
+  typeof value === "string" && (BOOK_LANGUAGES as readonly string[]).includes(value);
+
 // GET /api/residents
 // Fetch all residents for the current user's care home
 residentsRouter.get("/", async (req, res, next) => {
@@ -92,10 +99,16 @@ residentsRouter.get("/:id", async (req, res, next) => {
 // Create a new resident and automatically initialize their 1:1 LifeBook
 residentsRouter.post("/", async (req, res, next) => {
   try {
-    const { firstName, lastName, gender, dateOfBirth, roomNumber, nickname, bookTitle, coverStyle } = req.body;
+    const { firstName, lastName, gender, dateOfBirth, roomNumber, nickname, bookTitle, coverStyle, language } =
+      req.body;
 
     if (!firstName || !lastName || !gender) {
       res.status(400).json({ error: "Missing required fields: firstName, lastName, gender" });
+      return;
+    }
+
+    if (language !== undefined && !isBookLanguage(language)) {
+      res.status(400).json({ error: "Invalid language. Allowed values: ar, en" });
       return;
     }
 
@@ -113,6 +126,7 @@ residentsRouter.post("/", async (req, res, next) => {
           create: {
             bookTitle: bookTitle || `كتاب حياة ${firstName}`,
             coverStyle: coverStyle || "classic_leather",
+            language: isBookLanguage(language) ? language : "ar",
           },
         },
       },
@@ -134,7 +148,13 @@ residentsRouter.post("/", async (req, res, next) => {
 // Update a resident's details
 residentsRouter.put("/:id", async (req, res, next) => {
   try {
-    const { firstName, lastName, gender, dateOfBirth, roomNumber, nickname, bookTitle, coverStyle } = req.body;
+    const { firstName, lastName, gender, dateOfBirth, roomNumber, nickname, bookTitle, coverStyle, language } =
+      req.body;
+
+    if (language !== undefined && !isBookLanguage(language)) {
+      res.status(400).json({ error: "Invalid language. Allowed values: ar, en" });
+      return;
+    }
 
     // First ensure the resident belongs to the user's care home
     const existing = await prisma.resident.findUnique({
@@ -148,11 +168,12 @@ residentsRouter.put("/:id", async (req, res, next) => {
     }
 
     const lifeBookUpdate =
-      bookTitle !== undefined || coverStyle !== undefined
+      bookTitle !== undefined || coverStyle !== undefined || language !== undefined
         ? {
             update: {
               ...(bookTitle !== undefined && { bookTitle }),
               ...(coverStyle !== undefined && { coverStyle }),
+              ...(isBookLanguage(language) && { language }),
             },
           }
         : undefined;

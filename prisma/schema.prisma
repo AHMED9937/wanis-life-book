@@ -36,6 +36,13 @@ enum CoverStyle {
   @@map("cover_style")
 }
 
+enum BookLanguage {
+  ar
+  en
+
+  @@map("book_language")
+}
+
 enum StoryStatus {
   processing
   ready
@@ -117,6 +124,7 @@ model LifeBook {
   residentId String     @unique @db.Uuid @map("resident_id")
   bookTitle  String     @map("book_title")
   coverStyle CoverStyle @map("cover_style")
+  language   BookLanguage @default(ar)
   createdAt  DateTime   @default(now()) @map("created_at")
   updatedAt  DateTime   @updatedAt @map("updated_at")
 

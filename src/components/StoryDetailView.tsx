@@ -2,7 +2,8 @@ import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { useAuth } from '@clerk/clerk-react';
 import { Resident, Story } from '../types';
 import { Printer, Volume2, ArrowRight, ArrowLeft, Calendar, Tag, CornerUpRight, Play, Pause, Pencil, Trash2, Save, X } from 'lucide-react';
-import { speakArabic, stopSpeech, loadSpeechVoices, isTtsSupported } from '../lib/tts';
+import { speakText, stopSpeech, loadSpeechVoices, isTtsSupported } from '../lib/tts';
+import { dirOf, stringsFor, textAlignOf } from '../lib/i18n';
 
 interface StoryDetailViewProps {
   resident: Resident;
@@ -22,6 +23,11 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
   onDeleteStory,
 }) => {
   const { getToken } = useAuth();
+  const language = resident.language;
+  const L = stringsFor(language);
+  const dir = dirOf(language);
+  const BackIcon = language === 'en' ? ArrowLeft : ArrowRight;
+  const ForwardIcon = language === 'en' ? ArrowRight : ArrowLeft;
   const story: Story | undefined = resident.stories[storyIndex];
   const totalStories = resident.stories.length;
   const pageNumber = storyIndex + 3;
@@ -93,10 +99,10 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
 
   if (!story) {
     return (
-      <div className="max-w-4xl mx-auto my-6 text-center py-12 bg-[#f4ecd8] rounded-xl p-6">
-        <p className="text-xl font-amiri">الحكاية غير متوفرة</p>
+      <div className="max-w-4xl mx-auto my-6 text-center py-12 bg-[#f4ecd8] rounded-xl p-6" dir={dir} lang={language}>
+        <p className="text-xl font-amiri">{L.storyMissing}</p>
         <button onClick={onBackToIndex} className="mt-4 px-4 py-2 bg-[#c9a84c] text-white rounded">
-          العودة للفهرس
+          {L.generalIndexShort}
         </button>
       </div>
     );
@@ -140,7 +146,7 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
   const speakStory = async () => {
     if (!story) return;
     if (!isTtsSupported()) {
-      setTtsError('المتصفح لا يدعم القراءة الصوتية. استخدم Chrome أو Edge.');
+      setTtsError(L.ttsUnsupported);
       return;
     }
 
@@ -151,20 +157,18 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
     clearProgressTimer();
     if (ttsWatchdogRef.current) clearTimeout(ttsWatchdogRef.current);
 
-    ttsWatchdogRef.current = window.setTimeout(() => {
+    ttsWatchdogRef.current = setTimeout(() => {
       if (!ttsStartedRef.current) {
         stopSpeech();
         setIsTtsLoading(false);
         setIsPlaying(false);
-        setTtsError(
-          'لم يبدأ الصوت. تأكد أن الخادم يعمل (npm run dev:server) ثم أعد المحاولة.'
-        );
+        setTtsError(L.ttsNoStart);
       }
     }, 8000);
 
     const token = await getToken();
 
-    speakArabic(story.content, {
+    speakText(story.content, language, {
       onStart: () => {
         ttsStartedRef.current = true;
         if (ttsWatchdogRef.current) {
@@ -207,7 +211,7 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto my-6 px-4">
+    <div className="max-w-4xl mx-auto my-6 px-4" dir={dir} lang={language}>
       
       {/* Printable context container wrapper */}
       <div className="bg-[#f4ecd8] text-[#2c1e16] rounded-2xl shadow-2xl border-4 border-[#c9a84c] min-h-[75vh] flex flex-col justify-between relative overflow-hidden print-container">
@@ -223,7 +227,7 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
             className="flex items-center gap-1.5 text-xs font-bold text-[#593119] hover:text-black transition"
           >
             <CornerUpRight size={16} className="text-[#c9a84c]" />
-            <span>العودة للفهرس (صفحة ١)</span>
+            <span>{L.storyBackToIndex}</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -234,7 +238,7 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
                 className="flex items-center gap-1 px-3 py-1 bg-white hover:bg-gray-50 text-[#2c1e16] rounded border border-[#c9a84c]/60 text-xs font-bold transition shadow-xs cursor-pointer"
               >
                 <Pencil size={14} className="text-[#c9a84c]" />
-                <span>تعديل</span>
+                <span>{L.edit}</span>
               </button>
             )}
             {onDeleteStory && !isEditing && (
@@ -244,16 +248,16 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
                 className="flex items-center gap-1 px-3 py-1 bg-red-50 hover:bg-red-100 text-red-700 rounded border border-red-200 text-xs font-bold transition shadow-xs cursor-pointer"
               >
                 <Trash2 size={14} />
-                <span>حذف</span>
+                <span>{L.delete}</span>
               </button>
             )}
             <button
               onClick={handlePrintSingle}
               className="flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-gray-50 text-[#2c1e16] rounded border border-[#c9a84c] text-xs font-bold transition shadow-xs cursor-pointer"
-              title="طباعة هذه الحكاية فقط بالخط الكبير"
+              title={L.printSingleTitle}
             >
               <Printer size={14} className="text-[#c9a84c]" />
-              <span>طباعة 🖨️</span>
+              <span>{L.print}</span>
             </button>
           </div>
 
@@ -268,9 +272,9 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
               
               <div className="flex items-center justify-center gap-2 text-xs text-gray-500 mb-2 font-cairo">
                 <Calendar size={13} className="text-[#c9a84c]" />
-                <span>تاريخ التوثيق: {story.date}</span>
+                <span>{L.recordedOn}: {story.date}</span>
                 <span className="mx-2">•</span>
-                <span>المدة المسجلة: {story.audioDuration}</span>
+                <span>{L.recordedDuration}: {story.audioDuration}</span>
               </div>
 
               <h1 className="text-3xl md:text-4xl font-bold font-amiri text-[#2c1e16] leading-tight">
@@ -278,6 +282,7 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
                   <input
                     type="text"
                     value={editTitle}
+                    dir={dir}
                     onChange={(e) => setEditTitle(e.target.value)}
                     className="w-full bg-white px-3 py-2 rounded border border-[#c9a84c]/60 text-center font-amiri text-2xl md:text-3xl focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
                   />
@@ -309,20 +314,20 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
                     onClick={toggleTTS}
                     disabled={isTtsLoading}
                     className="w-10 h-10 rounded-full bg-[#c9a84c] hover:bg-[#a08131] disabled:opacity-60 text-[#1c120a] flex items-center justify-center transition shadow cursor-pointer shrink-0"
-                    title={isPlaying ? "إيقاف القراءة الصوتية" : "الاستماع للنص الصوتي"}
+                    title={isPlaying ? L.ttsStop : L.ttsListen}
                   >
                     {isPlaying || isTtsLoading ? <Pause size={18} /> : <Play size={18} className="translate-x-0.5" />}
                   </button>
                   <div>
                     <span className="text-xs font-bold block text-[#2c1e16]">
                       {isTtsLoading
-                        ? "جاري تحضير الصوت..."
+                        ? L.ttsPreparing
                         : isPlaying
-                          ? "جاري تلاوة الحكاية بالصوت..."
-                          : "الاستماع الصوتي للذكريات (TTS)"}
+                          ? L.ttsPlaying
+                          : L.ttsIdle}
                     </span>
                     <span className={`text-[11px] block font-cairo ${ttsError ? 'text-[#7a2f2f]' : 'text-gray-500'}`}>
-                      {ttsError ?? "قراءة عربية واضحة (صوت زارية  السعودية)"}
+                      {ttsError ?? L.ttsVoiceHint}
                     </span>
                   </div>
                 </div>
@@ -340,10 +345,11 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
             </div>
 
             {/* The Core Narrative Text */}
-            <div className="text-right py-2">
+            <div className={`${textAlignOf(language)} py-2`}>
               {isEditing ? (
                 <textarea
                   rows={12}
+                  dir={dir}
                   value={editContent}
                   onChange={(e) => setEditContent(e.target.value)}
                   className="w-full bg-white p-4 rounded border border-[#c9a84c]/60 font-amiri text-base leading-relaxed text-[#2c1e16] focus:outline-none focus:ring-2 focus:ring-[#c9a84c] resize-y min-h-[280px]"
@@ -363,7 +369,7 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-4 py-2 bg-white hover:bg-gray-50 text-[#593119] rounded-lg border border-[#c9a84c]/40 text-sm font-bold transition"
                 >
                   <X size={16} />
-                  <span>إلغاء</span>
+                  <span>{L.cancel}</span>
                 </button>
                 <button
                   type="button"
@@ -371,7 +377,7 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
                   className="inline-flex items-center gap-1.5 px-5 py-2 bg-[#c9a84c] hover:bg-[#a08131] text-[#1c120a] rounded-lg text-sm font-bold transition shadow-md"
                 >
                   <Save size={16} />
-                  <span>حفظ التعديلات</span>
+                  <span>{L.saveChanges}</span>
                 </button>
               </div>
             )}
@@ -394,22 +400,22 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
               onClick={() => onGoToStoryIndex(storyIndex - 1)}
               className="flex items-center gap-1 px-4 py-2 bg-white hover:bg-[#f4ecd8] text-[#2c1e16] rounded-lg border border-[#c9a84c]/60 font-bold text-xs transition shadow-xs cursor-pointer"
             >
-              <ArrowRight size={14} className="text-[#c9a84c]" />
-              <span>الحكاية السابقة</span>
+              <BackIcon size={14} className="text-[#c9a84c]" />
+              <span>{L.previousStory}</span>
             </button>
           ) : (
             <button
               onClick={onBackToIndex}
               className="flex items-center gap-1 px-3 py-2 bg-white/40 text-gray-500 rounded-lg text-xs hover:bg-white transition"
             >
-              <ArrowRight size={14} />
-              <span>الفهرس العام</span>
+              <BackIcon size={14} />
+              <span>{L.generalIndexShort}</span>
             </button>
           )}
 
           {/* Current Page metadata */}
           <div className="text-center font-mono text-xs text-[#593119]">
-            <span>الصفحة {pageNumber}</span>
+            <span>{L.pageOf(pageNumber)}</span>
             <span className="text-gray-400 mx-1">/</span>
             <span>{totalStories + 2}</span>
           </div>
@@ -420,15 +426,15 @@ export const StoryDetailView: React.FC<StoryDetailViewProps> = ({
               onClick={() => onGoToStoryIndex(storyIndex + 1)}
               className="flex items-center gap-1 px-4 py-2 bg-[#c9a84c] hover:bg-[#a08131] text-[#1c120a] rounded-lg font-bold text-xs transition shadow-xs cursor-pointer"
             >
-              <span>الحكاية التالية</span>
-              <ArrowLeft size={14} />
+              <span>{L.nextStory}</span>
+              <ForwardIcon size={14} />
             </button>
           ) : (
             <button
               disabled
               className="px-3 py-2 bg-transparent text-gray-400 text-xs cursor-not-allowed"
             >
-              نهاية الفصول
+              {L.endOfChapters}
             </button>
           )}
 

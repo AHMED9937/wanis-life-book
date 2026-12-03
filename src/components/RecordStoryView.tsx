@@ -1,6 +1,15 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Resident, Story } from '../types';
-import { Mic, Square, Sparkles, CheckCircle2, ArrowRight } from 'lucide-react';
+import { Mic, Square, Sparkles, CheckCircle2, ArrowRight, ArrowLeft, Languages } from 'lucide-react';
+import {
+  defaultStoryTitle,
+  dirOf,
+  formatBookDateNumeric,
+  LANGUAGE_LABELS,
+  speechRecognitionLangOf,
+  stringsFor,
+  textAlignOf,
+} from '../lib/i18n';
 
 interface RecordStoryViewProps {
   resident: Resident;
@@ -51,24 +60,6 @@ type WindowWithSpeechRecognition = Window & {
   webkitSpeechRecognition?: SpeechRecognitionConstructor;
 };
 
-const SPEECH_RECOGNITION_LANG = 'ar-SA';
-
-const getSpeechRecognitionErrorMessage = (errorCode: string): string => {
-  if (errorCode === 'not-allowed' || errorCode === 'service-not-allowed') {
-    return 'لم يتم منح إذن استخدام الميكروفون. يرجى السماح بالوصول ثم إعادة المحاولة.';
-  }
-  if (errorCode === 'no-speech') {
-    return 'لم يتم التقاط صوت واضح. تحدث بوضوح ثم حاول مرة أخرى.';
-  }
-  if (errorCode === 'audio-capture') {
-    return 'تعذر الوصول إلى الميكروفون. تأكد من توصيله وإعداده بشكل صحيح.';
-  }
-  if (errorCode === 'network') {
-    return 'حدث خطأ في الاتصال أثناء تحويل الصوت إلى نص. حاول مرة أخرى.';
-  }
-  return 'حدث خطأ أثناء تحويل الصوت إلى نص. يرجى إعادة المحاولة.';
-};
-
 const generateDraftTitle = (transcript: string): string => {
   const words = transcript
     .replace(/\s+/g, ' ')
@@ -86,6 +77,11 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
   onSaveStory,
   onCancel
 }) => {
+  const language = resident.language;
+  const L = stringsFor(language);
+  const dir = dirOf(language);
+  const BackIcon = language === 'en' ? ArrowLeft : ArrowRight;
+
   const [recordingState, setRecordingState] = useState<'idle' | 'recording' | 'reviewing' | 'error'>('idle');
   const [seconds, setSeconds] = useState(0);
   const [isSpeechSupported, setIsSpeechSupported] = useState(true);
@@ -103,19 +99,24 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
   const stopRequestedRef = useRef(false);
   const hadRecognitionErrorRef = useRef(false);
 
+  // The recogniser is rebuilt whenever the book's language changes, so speech
+  // is always transcribed in the language the book is written in.
   useEffect(() => {
+    const strings = stringsFor(language);
     const browserWindow = window as WindowWithSpeechRecognition;
     const RecognitionCtor =
       browserWindow.SpeechRecognition ?? browserWindow.webkitSpeechRecognition;
 
     if (!RecognitionCtor) {
       setIsSpeechSupported(false);
-      setSpeechError('المتصفح الحالي لا يدعم تحويل الصوت إلى نص. استخدم Chrome أو Edge.');
+      setSpeechError(strings.recordUnsupported);
       return;
     }
 
+    setIsSpeechSupported(true);
+
     const recognition = new RecognitionCtor();
-    recognition.lang = SPEECH_RECOGNITION_LANG;
+    recognition.lang = speechRecognitionLangOf(language);
     recognition.continuous = true;
     recognition.interimResults = true;
 
@@ -131,7 +132,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
           stopRequestedRef.current = false;
           shouldMoveToReviewRef.current = false;
           setIsTransitioning(false);
-          setSpeechError('تعذر إيقاف التسجيل حالياً. حاول مرة أخرى.');
+          setSpeechError(strings.recordStopFailed);
           setRecordingState('error');
         }
         return;
@@ -159,7 +160,11 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
       const combinedTranscript = nextInterim ? `${nextFinal} ${nextInterim}`.trim() : nextFinal;
       setInterimTranscript(nextInterim);
       setCustomContent(combinedTranscript);
-      setCustomTitle((prevTitle) => (prevTitle.trim() ? prevTitle : (generateDraftTitle(combinedTranscript) || 'حكاية مسجلة من الذاكرة')));
+      setCustomTitle((prevTitle) =>
+        prevTitle.trim()
+          ? prevTitle
+          : generateDraftTitle(combinedTranscript) || defaultStoryTitle(language),
+      );
     };
 
     recognition.onerror = (event) => {
@@ -169,7 +174,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
       stopRequestedRef.current = false;
       isRecordingLiveRef.current = false;
       setIsTransitioning(false);
-      setSpeechError(getSpeechRecognitionErrorMessage(event.error));
+      setSpeechError(strings.speechError(event.error));
       setRecordingState('error');
     };
 
@@ -208,24 +213,24 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
       isRecordingLiveRef.current = false;
       hadRecognitionErrorRef.current = false;
     };
-  }, []);
+  }, [language]);
 
   // Timer effect
   useEffect(() => {
-    let interval: any = null;
+    let interval: ReturnType<typeof setInterval> | null = null;
     if (recordingState === 'recording') {
       interval = setInterval(() => {
         setSeconds(prev => prev + 1);
       }, 1000);
-    } else {
-      clearInterval(interval);
     }
-    return () => clearInterval(interval);
+    return () => {
+      if (interval) clearInterval(interval);
+    };
   }, [recordingState]);
 
   const handleStartRecording = () => {
     if (!recognitionRef.current || !isSpeechSupported) {
-      setSpeechError('الميزة غير مدعومة في هذا المتصفح.');
+      setSpeechError(L.recordNotSupportedHere);
       setRecordingState('error');
       return;
     }
@@ -251,7 +256,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
     } catch {
       startRequestedRef.current = false;
       setIsTransitioning(false);
-      setSpeechError('تعذر بدء التسجيل حالياً. حاول مرة أخرى بعد لحظات.');
+      setSpeechError(L.recordStartFailed);
       setRecordingState('error');
     }
   };
@@ -271,7 +276,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
       stopRequestedRef.current = false;
       shouldMoveToReviewRef.current = false;
       setIsTransitioning(false);
-      setSpeechError('تعذر إيقاف التسجيل حالياً. حاول مرة أخرى.');
+      setSpeechError(L.recordStopFailed);
       setRecordingState('error');
     }
   };
@@ -290,7 +295,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
   const handleCommitStory = () => {
     const transcript = customContent.trim();
     if (!transcript) {
-      setSpeechError('لا يوجد نص محفوظ بعد. ابدأ التسجيل ثم أعد المحاولة.');
+      setSpeechError(L.recordNoText);
       setRecordingState('error');
       return;
     }
@@ -298,15 +303,19 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
     const min = Math.floor(seconds / 60);
     const sec = seconds % 60;
     const formattedDuration = `${min}:${sec < 10 ? '0' : ''}${sec}`;
-    const safeTitle = customTitle.trim() || generateDraftTitle(transcript) || 'حكاية مسجلة من الذاكرة';
+    const safeTitle =
+      customTitle.trim() || generateDraftTitle(transcript) || defaultStoryTitle(language);
 
     const newStory: Story = {
       id: `story-${Date.now()}`,
       title: safeTitle,
-      date: new Date().toLocaleDateString('ar-EG', { year: 'numeric', month: '2-digit', day: '2-digit' }),
+      date: formatBookDateNumeric(new Date(), language),
       content: transcript,
       audioDuration: formattedDuration,
-      aiTags: ['تفريغ صوتي', 'توثيق شفهي']
+      aiTags:
+        language === 'en'
+          ? ['Voice transcript', 'Oral history']
+          : ['تفريغ صوتي', 'توثيق شفهي'],
     };
 
     onSaveStory(newStory);
@@ -319,7 +328,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
   };
 
   return (
-    <div className="max-w-4xl mx-auto my-6 px-4">
+    <div className="max-w-4xl mx-auto my-6 px-4" dir={dir} lang={language}>
       
       {/* Outer physical open page setup */}
       <div className="bg-[#f4ecd8] text-[#2c1e16] rounded-2xl shadow-2xl border-4 border-[#c9a84c] min-h-[75vh] flex flex-col justify-between relative overflow-hidden">
@@ -333,13 +342,17 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
             onClick={onCancel}
             className="flex items-center gap-1 text-xs text-[#593119] hover:text-black transition font-bold"
           >
-            <ArrowRight size={16} />
-            <span>العودة للفهرس</span>
+            <BackIcon size={16} />
+            <span>{L.recordBackToIndex}</span>
           </button>
           
           <div className="flex items-center gap-2">
             <span className="text-xs bg-[#c9a84c]/20 text-[#a08131] px-2.5 py-1 rounded-full font-bold">
-              صفحة ٢: استوديو التوثيق الصوتي
+              {L.recordPageBadge}
+            </span>
+            <span className="inline-flex items-center gap-1 text-xs bg-[#2c1e16]/90 text-[#e3c778] px-2.5 py-1 rounded-full font-bold">
+              <Languages size={12} />
+              <span>{LANGUAGE_LABELS[language].native}</span>
             </span>
           </div>
 
@@ -352,10 +365,10 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
           {/* Header instructions */}
           <div className="text-center mb-8">
             <h2 className="text-2xl md:text-3xl font-bold font-amiri text-[#2c1e16]">
-              🎙️ تسجيل حكاية جديدة
+              {L.recordTitle}
             </h2>
             <p className="text-sm text-[#593119] mt-2 font-cairo">
-              تحدث بحرية، وسيتم تحويل صوتك إلى نص مباشر يمكنك مراجعته وتحريره قبل الحفظ.
+              {L.recordIntro}
             </p>
             {speechError && (
               <p className="text-xs text-red-700 mt-2 font-cairo font-bold">{speechError}</p>
@@ -366,7 +379,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
                 onClick={handleResetRecordingError}
                 className="mt-2 text-xs text-[#593119] underline font-cairo cursor-pointer"
               >
-                إعادة تهيئة التسجيل
+                {L.recordResetError}
               </button>
             )}
           </div>
@@ -400,7 +413,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
               {recordingState === 'idle' && (
                 <>
                   <Mic size={56} className="drop-shadow-md text-[#1c120a]" />
-                  <span className="text-xs font-bold mt-1 font-cairo">ابدأ التسجيل</span>
+                  <span className="text-xs font-bold mt-1 font-cairo">{L.recordStart}</span>
                 </>
               )}
 
@@ -408,21 +421,21 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
                 <>
                   <Square size={40} className="fill-current animate-bounce" />
                   <span className="text-xs font-bold mt-1 font-mono">{formatTimer(seconds)}</span>
-                  <span className="text-[10px] block font-cairo">انقر للإيقاف</span>
+                  <span className="text-[10px] block font-cairo">{L.recordStopHint}</span>
                 </>
               )}
 
               {recordingState === 'reviewing' && (
                 <>
                   <CheckCircle2 size={48} className="text-emerald-700" />
-                  <span className="text-xs font-bold mt-1 text-emerald-900">جاهز للمراجعة</span>
+                  <span className="text-xs font-bold mt-1 text-emerald-900">{L.recordReady}</span>
                 </>
               )}
 
               {recordingState === 'error' && (
                 <>
                   <Mic size={48} className="text-red-700" />
-                  <span className="text-xs font-bold mt-1 text-red-800">أعد المحاولة</span>
+                  <span className="text-xs font-bold mt-1 text-red-800">{L.recordRetry}</span>
                 </>
               )}
             </button>
@@ -444,27 +457,27 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
             <div className="mt-4 text-center min-h-[2.5rem]">
               {recordingState === 'idle' && (
                 <p className="text-xs text-gray-500 font-bold">
-                  🟢 وضع الاستماع جاهز لصوت {resident.name}
+                  {L.recordIdleStatus(resident.name)}
                 </p>
               )}
               {recordingState === 'recording' && (
                 <p className="text-xs text-red-700 font-bold animate-pulse flex items-center gap-1 justify-center">
-                  <span>🔴 جاري الاستماع الآن... تحدث بوضوح</span>
+                  <span>{L.recordListening}</span>
                 </p>
               )}
               {recordingState === 'reviewing' && (
                 <p className="text-xs text-emerald-700 font-bold">
-                  ✅ جاهز للمراجعة: تم تحويل الصوت إلى نص ويمكنك تعديله قبل الحفظ.
+                  {L.recordReviewStatus}
                 </p>
               )}
               {recordingState === 'error' && speechError && (
                 <p className="text-xs text-red-700 font-bold">
-                  ❌ تعذر إكمال التفريغ الصوتي. استخدم "إعادة تهيئة التسجيل" ثم حاول من جديد.
+                  {L.recordErrorStatus}
                 </p>
               )}
               {interimTranscript && (
                 <p className="text-xs text-[#593119] mt-1 font-cairo">
-                  ✍️ جارٍ تحويل الكلام إلى نص: {interimTranscript}
+                  {L.recordInterim} {interimTranscript}
                 </p>
               )}
             </div>
@@ -472,27 +485,34 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
           </div>
 
           {/* Editable extracted text */}
-          <div className="w-full mt-2 bg-[#e8ddc4]/40 p-4 rounded-xl border border-[#c9a84c]/30 text-right">
+          <div className={`w-full mt-2 bg-[#e8ddc4]/40 p-4 rounded-xl border border-[#c9a84c]/30 ${textAlignOf(language)}`}>
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-bold text-[#593119] flex items-center gap-1">
                 <Sparkles size={12} className="text-[#c9a84c]" />
-                <span>النص المستخرج من الصوت (قابل للتعديل):</span>
+                <span>{L.recordExtractedLabel}</span>
               </span>
             </div>
 
+            <label className="sr-only" htmlFor="story-title">{L.recordTitlePlaceholder}</label>
             <input
+              id="story-title"
               type="text"
-              placeholder="عنوان الحكاية المولد"
+              dir={dir}
+              placeholder={L.recordTitlePlaceholder}
               value={customTitle}
               onChange={(e) => setCustomTitle(e.target.value)}
-              className="w-full bg-white px-3 py-1.5 rounded border border-[#c9a84c]/40 font-amiri font-bold text-base text-[#2c1e16] mb-2 focus:outline-none"
+              className="w-full bg-white px-3 py-1.5 rounded border border-[#c9a84c]/40 font-amiri font-bold text-base text-[#2c1e16] mb-2 focus:outline-none focus:ring-2 focus:ring-[#c9a84c]"
             />
 
+            <label className="sr-only" htmlFor="story-content">{L.recordExtractedLabel}</label>
             <textarea
+              id="story-content"
               rows={4}
+              dir={dir}
+              placeholder={L.recordContentPlaceholder}
               value={customContent}
               onChange={(e) => setCustomContent(e.target.value)}
-              className="w-full bg-white p-3 rounded border border-[#c9a84c]/40 font-amiri text-base leading-relaxed text-[#2c1e16] focus:outline-none resize-none"
+              className="w-full bg-white p-3 rounded border border-[#c9a84c]/40 font-amiri text-base leading-relaxed text-[#2c1e16] focus:outline-none focus:ring-2 focus:ring-[#c9a84c] resize-none"
             />
 
             {/* Commit actions */}
@@ -501,9 +521,9 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
                 <button
                   type="button"
                   onClick={handleCommitStory}
-                  className="w-full py-2.5 bg-[#c9a84c] hover:bg-[#a08131] text-[#1c120a] font-bold text-sm rounded-lg transition shadow-md"
+                  className="w-full py-2.5 bg-[#c9a84c] hover:bg-[#a08131] text-[#1c120a] font-bold text-sm rounded-lg transition shadow-md cursor-pointer"
                 >
-                  حفظ الحكاية في الفهرس وفتح صفحتها 📖
+                  {L.recordSave}
                 </button>
               </div>
             )}
@@ -513,7 +533,7 @@ export const RecordStoryView: React.FC<RecordStoryViewProps> = ({
 
         {/* Footer info */}
         <div className="relative z-10 px-6 py-2 border-t border-[#c9a84c]/20 text-center text-xs text-gray-500 bg-[#e8ddc4]/10 font-mono">
-          <span>صفحة تسجيل مخصصة لتمكين كبار السن من التوثيق الشفهي بسهولة تامة</span>
+          <span>{L.recordFooter}</span>
         </div>
 
       </div>

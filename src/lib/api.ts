@@ -1,5 +1,11 @@
 import { Resident, Story } from '../types';
 import {
+  formatBookDate,
+  normalizeBookLanguage,
+  defaultBookTitle,
+  type BookLanguage,
+} from './i18n';
+import {
   ApiClientError,
   ApiErrorPayload,
   ApiResponse,
@@ -54,6 +60,7 @@ const buildResidentPayload = (residentData: Partial<Resident>): CreateResidentRe
     dateOfBirth: residentData.age ? ageToDateOfBirth(residentData.age) : null,
     bookTitle: residentData.coverTitle,
     coverStyle: residentData.coverColor ? mapCoverColorToDb(residentData.coverColor) : undefined,
+    language: residentData.language ? normalizeBookLanguage(residentData.language) : undefined,
   };
 };
 
@@ -64,12 +71,15 @@ const formatDuration = (seconds?: number | null): string => {
   return `${m}:${s.toString().padStart(2, '0')}`;
 };
 
-const mapStory = (dbStory: DbStoryDto): Story => {
+const mapStory = (dbStory: DbStoryDto, language: BookLanguage = 'ar'): Story => {
   return {
     id: dbStory.id,
-    title: dbStory.title || "حكاية بلا عنوان",
-    date: new Date(dbStory.createdAt).toLocaleDateString('ar-EG'),
-    content: dbStory.literaryContent || dbStory.rawTranscript || "لا يوجد محتوى",
+    title: dbStory.title || (language === 'en' ? 'Untitled story' : 'حكاية بلا عنوان'),
+    date: formatBookDate(new Date(dbStory.createdAt), language),
+    content:
+      dbStory.literaryContent ||
+      dbStory.rawTranscript ||
+      (language === 'en' ? 'No content yet' : 'لا يوجد محتوى'),
     audioDuration: formatDuration(dbStory.durationSeconds),
     aiTags: [],
   };
@@ -78,17 +88,21 @@ const mapStory = (dbStory: DbStoryDto): Story => {
 const mapResident = (dbRes: DbResidentDto): Resident => {
   const lifeBook = dbRes.lifeBook ?? undefined;
   const dbStories = lifeBook?.stories ?? [];
+  const language = normalizeBookLanguage(lifeBook?.language);
 
   return {
     id: dbRes.id,
     name: `${dbRes.firstName} ${dbRes.lastName}`.trim(),
-    nickname: dbRes.nickname?.trim() || `النزيل ${dbRes.firstName}`,
+    nickname:
+      dbRes.nickname?.trim() ||
+      (language === 'en' ? dbRes.firstName : `النزيل ${dbRes.firstName}`),
     age: calculateAge(dbRes.dateOfBirth),
-    roomNumber: dbRes.roomNumber || "غير محدد",
-    admissionDate: new Date(dbRes.createdAt).toLocaleDateString('ar-EG'),
-    coverTitle: lifeBook?.bookTitle || `كتاب حياة ${dbRes.firstName}`,
+    roomNumber: dbRes.roomNumber || (language === 'en' ? 'Not set' : 'غير محدد'),
+    admissionDate: formatBookDate(new Date(dbRes.createdAt), language),
+    coverTitle: lifeBook?.bookTitle || defaultBookTitle(dbRes.firstName, language),
     coverColor: mapCoverColor(lifeBook?.coverStyle),
-    stories: dbStories.map(mapStory),
+    language,
+    stories: dbStories.map((story) => mapStory(story, language)),
     // Internal field used by create story flow.
     _lifeBookId: lifeBook?.id,
   };
@@ -235,7 +249,12 @@ export const deleteResident = async (token: string, residentId: string): Promise
   });
 };
 
-export const createStory = async (token: string, lifeBookId: string, storyData: Story): Promise<Story> => {
+export const createStory = async (
+  token: string,
+  lifeBookId: string,
+  storyData: Story,
+  language: BookLanguage = 'ar',
+): Promise<Story> => {
   // Parse MM:SS duration back into seconds
   const [min, sec] = storyData.audioDuration.split(':').map(Number);
   const totalSeconds = (min * 60) + (sec || 0);
@@ -256,13 +275,14 @@ export const createStory = async (token: string, lifeBookId: string, storyData: 
     },
     body: JSON.stringify(payload)
   });
-  return mapStory(data);
+  return mapStory(data, language);
 };
 
 export const updateStory = async (
   token: string,
   storyId: string,
   storyData: Partial<Story>,
+  language: BookLanguage = 'ar',
 ): Promise<Story> => {
   const payload: UpdateStoryRequest = {
     title: storyData.title,
@@ -286,7 +306,7 @@ export const updateStory = async (
     },
     body: JSON.stringify(payload),
   });
-  return mapStory(data);
+  return mapStory(data, language);
 };
 
 export const deleteStory = async (token: string, storyId: string): Promise<void> => {

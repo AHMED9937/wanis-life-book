@@ -27,6 +27,7 @@ export type ApiResponse<TData> = {
 };
 
 export type DbCoverStyle = "classic_leather" | "vintage_gold" | "forest_green";
+export type DbBookLanguage = "ar" | "en";
 export type DbStoryStatus = "processing" | "ready" | "failed";
 export type DbGender = "male" | "female";
 
@@ -47,6 +48,7 @@ export interface DbLifeBookDto {
   residentId: string;
   bookTitle: string;
   coverStyle: DbCoverStyle;
+  language: DbBookLanguage;
   createdAt: string;
   updatedAt: string;
   stories?: DbStoryDto[];
@@ -76,6 +78,7 @@ export interface CreateResidentRequest {
   dateOfBirth?: string | null;
   bookTitle?: string;
   coverStyle?: DbCoverStyle;
+  language?: DbBookLanguage;
 }
 
 export interface UpdateResidentRequest {
@@ -87,6 +90,7 @@ export interface UpdateResidentRequest {
   dateOfBirth?: string | null;
   bookTitle?: string;
   coverStyle?: DbCoverStyle;
+  language?: DbBookLanguage;
 }
 
 export interface UpdateStoryRequest {

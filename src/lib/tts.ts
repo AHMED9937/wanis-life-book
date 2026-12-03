@@ -1,3 +1,5 @@
+import { normalizeBookLanguage, type BookLanguage } from './i18n';
+
 export type TtsCallbacks = {
   onStart?: () => void;
   onEnd?: () => void;
@@ -5,6 +7,26 @@ export type TtsCallbacks = {
 };
 
 const ARABIC_LANGS = ['ar-SA', 'ar-EG', 'ar-AE', 'ar-KW', 'ar'];
+const ENGLISH_LANGS = ['en-US', 'en-GB', 'en-AU', 'en'];
+
+const MESSAGES: Record<BookLanguage, { noText: string; noVoice: string; browserFailed: string; unsupported: string; loadFailed: string }> = {
+  ar: {
+    noText: 'لا يوجد نص للقراءة',
+    noVoice:
+      'تعذّر تشغيل الصوت العربي. تأكد أن الخادم يعمل (npm run dev:server) أو ثبّت اللغة العربية في Windows.',
+    browserFailed: 'تعذّر تشغيل الصوت العربي من المتصفح.',
+    unsupported: 'المتصفح لا يدعم القراءة الصوتية. استخدم Chrome أو Edge.',
+    loadFailed: 'تعذّر تحميل الصوت العربي. شغّل الخادم (npm run dev:server) وأعد المحاولة.',
+  },
+  en: {
+    noText: 'There is no text to read.',
+    noVoice:
+      'No English voice is available. Make sure the server is running, or install an English voice on this device.',
+    browserFailed: 'The browser could not play the English voice.',
+    unsupported: 'This browser does not support read-aloud. Use Chrome or Edge.',
+    loadFailed: 'The English voice could not be loaded. Start the server and try again.',
+  },
+};
 
 let activeAudio: HTMLAudioElement | null = null;
 let activeObjectUrl: string | null = null;
@@ -65,16 +87,35 @@ export function loadSpeechVoices(timeoutMs = 2000): Promise<SpeechSynthesisVoice
   });
 }
 
-export function pickArabicVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
-  const arabicOnly = voices.filter((v) => isArabicVoice(v) && !isEnglishVoice(v));
-  if (arabicOnly.length === 0) return undefined;
+function pickPreferredVoice(
+  voices: SpeechSynthesisVoice[],
+  matches: (voice: SpeechSynthesisVoice) => boolean,
+  preferredLangs: string[],
+): SpeechSynthesisVoice | undefined {
+  const candidates = voices.filter(matches);
+  if (candidates.length === 0) return undefined;
 
-  for (const lang of ARABIC_LANGS) {
-    const exact = arabicOnly.find((v) => v.lang === lang || v.lang.startsWith(lang));
+  for (const lang of preferredLangs) {
+    const exact = candidates.find((v) => v.lang === lang || v.lang.startsWith(lang));
     if (exact) return exact;
   }
 
-  return arabicOnly[0];
+  return candidates[0];
+}
+
+export function pickArabicVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  return pickPreferredVoice(voices, (v) => isArabicVoice(v) && !isEnglishVoice(v), ARABIC_LANGS);
+}
+
+export function pickEnglishVoice(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | undefined {
+  return pickPreferredVoice(voices, isEnglishVoice, ENGLISH_LANGS);
+}
+
+export function pickVoiceFor(
+  language: BookLanguage,
+  voices: SpeechSynthesisVoice[],
+): SpeechSynthesisVoice | undefined {
+  return language === 'en' ? pickEnglishVoice(voices) : pickArabicVoice(voices);
 }
 
 function unpauseSynth(synth: SpeechSynthesis): void {
@@ -98,14 +139,19 @@ export function stopSpeech(): void {
   clearActiveAudio();
 }
 
-async function speakViaServer(text: string, token: string, callbacks: TtsCallbacks): Promise<boolean> {
+async function speakViaServer(
+  text: string,
+  language: BookLanguage,
+  token: string,
+  callbacks: TtsCallbacks,
+): Promise<boolean> {
   const res = await fetch('/api/tts', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       Authorization: `Bearer ${token}`,
     },
-    body: JSON.stringify({ text }),
+    body: JSON.stringify({ text, lang: language }),
   });
 
   if (!res.ok) return false;
@@ -143,10 +189,15 @@ async function speakViaServer(text: string, token: string, callbacks: TtsCallbac
   });
 }
 
-function speakViaBrowser(text: string, voice: SpeechSynthesisVoice, callbacks: TtsCallbacks): void {
+function speakViaBrowser(
+  text: string,
+  voice: SpeechSynthesisVoice,
+  language: BookLanguage,
+  callbacks: TtsCallbacks,
+): void {
   const synth = getSynth();
   if (!synth) {
-    callbacks.onError?.('المتصفح لا يدعم القراءة الصوتية.');
+    callbacks.onError?.(MESSAGES[language].unsupported);
     return;
   }
 
@@ -154,7 +205,7 @@ function speakViaBrowser(text: string, voice: SpeechSynthesisVoice, callbacks: T
 
   window.setTimeout(() => {
     const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = voice.lang || 'ar-SA';
+    utterance.lang = voice.lang || (language === 'en' ? 'en-US' : 'ar-SA');
     utterance.voice = voice;
     utterance.rate = 0.9;
     utterance.pitch = 1;
@@ -165,7 +216,7 @@ function speakViaBrowser(text: string, voice: SpeechSynthesisVoice, callbacks: T
     utterance.onerror = (e) => {
       const err = e as SpeechSynthesisErrorEvent;
       if (err.error === 'canceled' || err.error === 'interrupted') return;
-      callbacks.onError?.('تعذّر تشغيل الصوت العربي من المتصفح.');
+      callbacks.onError?.(MESSAGES[language].browserFailed);
     };
 
     unpauseSynth(synth);
@@ -175,36 +226,40 @@ function speakViaBrowser(text: string, voice: SpeechSynthesisVoice, callbacks: T
 }
 
 /**
- * Speak Arabic text: server neural voice first, then browser Arabic voice only.
+ * Read a story out loud in the book's language: the server neural voice first,
+ * then a browser voice of the same language. A book never borrows the other
+ * language's voice.
  */
-export function speakArabic(
+export function speakText(
   text: string,
+  language: BookLanguage,
   callbacks: TtsCallbacks = {},
   authToken?: string | null,
 ): void {
+  const bookLanguage = normalizeBookLanguage(language);
+  const messages = MESSAGES[bookLanguage];
   const trimmed = text?.trim();
+
   if (!trimmed) {
-    callbacks.onError?.('لا يوجد نص للقراءة');
+    callbacks.onError?.(messages.noText);
     return;
   }
 
   stopSpeech();
 
-  const tryBrowserArabic = (voices: SpeechSynthesisVoice[]) => {
-    const arabicVoice = pickArabicVoice(voices);
-    if (!arabicVoice) {
-      callbacks.onError?.(
-        'تعذّر تشغيل الصوت العربي. تأكد أن الخادم يعمل (npm run dev:server) أو ثبّت اللغة العربية في Windows.',
-      );
+  const tryBrowserVoice = (voices: SpeechSynthesisVoice[]) => {
+    const voice = pickVoiceFor(bookLanguage, voices);
+    if (!voice) {
+      callbacks.onError?.(messages.noVoice);
       return;
     }
-    speakViaBrowser(trimmed, arabicVoice, callbacks);
+    speakViaBrowser(trimmed, voice, bookLanguage, callbacks);
   };
 
   const run = async () => {
     if (authToken) {
       try {
-        const ok = await speakViaServer(trimmed, authToken, callbacks);
+        const ok = await speakViaServer(trimmed, bookLanguage, authToken, callbacks);
         if (ok) return;
       } catch {
         // fall through to browser
@@ -213,7 +268,7 @@ export function speakArabic(
 
     const synth = getSynth();
     if (!synth) {
-      callbacks.onError?.('المتصفح لا يدعم القراءة الصوتية. استخدم Chrome أو Edge.');
+      callbacks.onError?.(messages.unsupported);
       return;
     }
 
@@ -222,14 +277,12 @@ export function speakArabic(
       try {
         voices = await loadSpeechVoices();
       } catch {
-        callbacks.onError?.(
-          'تعذّر تحميل الصوت العربي. شغّل الخادم (npm run dev:server) وأعد المحاولة.',
-        );
+        callbacks.onError?.(messages.loadFailed);
         return;
       }
     }
 
-    tryBrowserArabic(voices);
+    tryBrowserVoice(voices);
   };
 
   void run();

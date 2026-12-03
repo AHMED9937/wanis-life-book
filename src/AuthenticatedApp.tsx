@@ -272,7 +272,7 @@ export function AuthenticatedApp() {
     }
 
     try {
-      await updateStory(token, updatedStory.id, updatedStory);
+      await updateStory(token, updatedStory.id, updatedStory, currentResident?.language ?? 'ar');
       await loadResidents('');
       showToast(`✅ تم تحديث الحكاية "${updatedStory.title}" بنجاح`);
     } catch (e) {
@@ -335,7 +335,7 @@ export function AuthenticatedApp() {
     }
 
     try {
-      const createdStory = await createStory(token, lifeBookId, newStory);
+      const createdStory = await createStory(token, lifeBookId, newStory, targetRes.language);
       await loadResidents('');
       showToast(`📖 تمت إضافة الحكاية "${createdStory.title}" إلى الفهرس بنجاح!`);
       navigate(paths.bookStory(residentId, createdStory.id));
